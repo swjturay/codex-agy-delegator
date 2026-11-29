@@ -6,6 +6,7 @@ import {
   normalizeAgentOutput,
   type AgentBackendConfig,
 } from '../src/agentBackends.js';
+import { parseAgyStructuredReport } from '../src/report.js';
 
 function config(
   overrides: Partial<AgentBackendConfig> = {},
@@ -68,6 +69,38 @@ test('agy uses its sandbox instead of skipping permissions', () => {
 
   assert.ok(invocation.args.includes('--sandbox'));
   assert.ok(!invocation.args.includes('--dangerously-skip-permissions'));
+});
+
+test('agy requests a schema only when the installed CLI supports it', () => {
+  const legacy = buildAgentInvocation(config({ agent: 'agy' }), 'edit', '/tmp/repo', '/tmp/response.txt');
+  assert.ok(!legacy.args.includes('--json-schema'));
+
+  const modern = buildAgentInvocation(
+    config({ agent: 'agy', structuredOutput: true }), 'edit', '/tmp/repo', '/tmp/response.txt',
+  );
+  assert.equal(modern.args[modern.args.indexOf('--output-format') + 1], 'json');
+  const schema = JSON.parse(modern.args[modern.args.indexOf('--json-schema') + 1]);
+  assert.deepEqual(schema.required, ['summary']);
+  assert.ok(modern.args.includes('--sandbox'));
+});
+
+test('agy reports require a successful JSON envelope and a structured summary', () => {
+  const report = { summary: 'Edited one file', risk_notes: ['none'] };
+  assert.equal(parseAgyStructuredReport(JSON.stringify({
+    status: 'SUCCESS', structured_output: report,
+  }))?.summary, report.summary);
+  assert.deepEqual(parseAgyStructuredReport(JSON.stringify({
+    status: 'SUCCESS', structured_output: report,
+  }))?.risk_notes, report.risk_notes);
+  assert.equal(parseAgyStructuredReport(JSON.stringify({
+    status: 'ERROR', structured_output: report,
+  })), null);
+  assert.equal(parseAgyStructuredReport(JSON.stringify({
+    status: 'SUCCESS', structured_output: { summary: '' },
+  })), null);
+  assert.equal(parseAgyStructuredReport(JSON.stringify({
+    status: 'SUCCESS', response: JSON.stringify(report),
+  })), null);
 });
 
 test('full access and custom commands require an explicit unsafe opt-in', () => {

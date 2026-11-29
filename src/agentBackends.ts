@@ -13,6 +13,7 @@ export interface AgentBackendConfig {
   permissionMode: AgentPermissionMode;
   allowUnsafe: boolean;
   timeoutMs: number;
+  structuredOutput?: boolean;
 }
 
 export interface AgentInvocation {
@@ -27,8 +28,22 @@ export interface AgentProbe {
   installed: boolean;
   compatible: boolean;
   version: string | null;
+  structuredOutput?: boolean;
   error?: string;
 }
+
+const stringList = { type: 'array', items: { type: 'string' } };
+const agyReportSchema = JSON.stringify({
+  type: 'object',
+  properties: {
+    summary: { type: 'string' },
+    risk_notes: stringList,
+    review_focus: stringList,
+    assumptions: stringList,
+  },
+  required: ['summary'],
+  additionalProperties: false,
+});
 
 const MINIMUM_AGY_VERSION = [1, 1, 1] as const;
 
@@ -103,6 +118,7 @@ export async function probeAgentBackend(
     };
   }
 
+  let structuredOutput: boolean | undefined;
   if (config.agent === 'agy') {
     const parsed = extractVersion(versionText);
     if (!parsed || !isVersionAtLeast(parsed, MINIMUM_AGY_VERSION)) {
@@ -115,6 +131,9 @@ export async function probeAgentBackend(
         error: 'Antigravity CLI 1.1.1 or newer is required. Run `agy update` and retry.',
       };
     }
+    const help = await runCommand(command, ['--help'], cwd, 15_000);
+    const options = help.stdout + '\n' + help.stderr;
+    structuredOutput = options.includes('--output-format') && options.includes('--json-schema');
   }
 
   return {
@@ -123,6 +142,7 @@ export async function probeAgentBackend(
     installed: true,
     compatible: true,
     version: versionText,
+    ...(structuredOutput === undefined ? {} : { structuredOutput }),
   };
 }
 
@@ -165,6 +185,9 @@ export function buildAgentInvocation(
       args.push('--mode', config.permissionMode === 'read-only' ? 'plan' : 'accept-edits');
     }
     if (config.model) args.push('--model', config.model);
+    if (config.structuredOutput) {
+      args.push('--output-format', 'json', '--json-schema', agyReportSchema);
+    }
     args.push('--print-timeout', `${Math.max(1, Math.ceil(config.timeoutMs / 1000))}s`);
     args.push('--print', prompt);
     return { command, args, stdin: null };

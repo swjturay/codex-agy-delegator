@@ -31,5 +31,18 @@ export function parseAgentReport(jsonStr: string): AgentWorkerReport | null {
   }
 }
 
+export function parseAgyStructuredReport(output: string): AgentWorkerReport | null {
+  try {
+    const envelope = JSON.parse(output.trim());
+    const report = envelope?.structured_output;
+    if (envelope?.status !== 'SUCCESS' || typeof report?.summary !== 'string' || !report.summary.trim()) {
+      return null;
+    }
+    return parseAgentReport(JSON.stringify(report));
+  } catch {
+    return null;
+  }
+}
+
 /** @deprecated Use parseAgentReport. Kept for v0.1 integrations. */
 export const parseAgyReport = parseAgentReport;
