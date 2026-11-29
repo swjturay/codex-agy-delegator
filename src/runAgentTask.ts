@@ -10,7 +10,7 @@ import {
 import { parseCommandLine } from './commandLine.js';
 import { getDiff, getDiffFiles, getDiffStat } from './git.js';
 import { findFilesOutsideRules, findRuleViolations } from './pathRules.js';
-import { parseAgentReport } from './report.js';
+import { parseAgentReport, parseAgyStructuredReport } from './report.js';
 import {
   nowIso,
   readRunConfig,
@@ -212,7 +212,9 @@ export async function executeAgentRun(
     if (!await setRunPhase(runDir, 'building-report', 'Building the final run report.')) {
       return;
     }
-    const parsedReport = extractReport(response);
+    const parsedReport = config.agent === 'agy' && config.structuredOutput
+      ? parseAgyStructuredReport(response)
+      : extractReport(response);
     const failedTests = tests.some((test) => test.exitCode !== 0 || test.timedOut);
     const agentFailed = agentResult.exitCode !== 0 || agentResult.timedOut;
     let error: string | undefined;

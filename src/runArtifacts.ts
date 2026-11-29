@@ -42,6 +42,7 @@ export interface RunConfig {
   agentCommand?: string;
   agentArgs?: string[];
   agentVersion: string | null;
+  structuredOutput?: boolean;
   model?: string;
   permissionMode: AgentPermissionMode;
   allowUnsafe: boolean;

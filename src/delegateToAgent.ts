@@ -144,6 +144,7 @@ function buildTaskContent(
   task: string,
   allowedFiles: string[],
   forbiddenFiles: string[],
+  structuredOutput = false,
 ): string {
   return `# Task
 ${task}
@@ -159,10 +160,12 @@ ${forbiddenFiles.length > 0
 # Worker instructions
 You are the ${agent} coding worker. Make minimal, precise changes and obey every file constraint.
 Do not commit, push, or modify files outside this repository.
-End the final response with exactly one fenced JSON block using this shape:
+${structuredOutput
+  ? 'Return the final report using the provided JSON schema.'
+  : `End the final response with exactly one fenced JSON block using this shape:
 \`\`\`json
 {"summary":"","risk_notes":[],"review_focus":[],"assumptions":[]}
-\`\`\`
+\`\`\``}
 `;
 }
 
@@ -339,7 +342,6 @@ export async function delegateToAgent(args: DelegateAgentArgs): Promise<any> {
     };
   }
 
-  const taskContent = buildTaskContent(agent, task, allowedFiles, forbiddenFiles);
   const backendConfig = {
     agent,
     agentCommand: args.agentCommand,
@@ -349,12 +351,8 @@ export async function delegateToAgent(args: DelegateAgentArgs): Promise<any> {
     allowUnsafe,
     timeoutMs,
   };
-  const validationInvocation = buildAgentInvocation(
-    backendConfig,
-    taskContent,
-    root,
-    path.join(root, '.agent-response.txt'),
-  );
+  const validationPath = path.join(root, '.agent-response.txt');
+  buildAgentInvocation(backendConfig, task, root, validationPath);
   const probe = await probeAgentBackend(backendConfig, root);
   if (!probe.installed || !probe.compatible) {
     return {
@@ -365,7 +363,12 @@ export async function delegateToAgent(args: DelegateAgentArgs): Promise<any> {
     };
   }
 
+  const structuredOutput = probe.structuredOutput;
+  const taskContent = buildTaskContent(agent, task, allowedFiles, forbiddenFiles, structuredOutput);
   if (args.dryRun) {
+    const validationInvocation = buildAgentInvocation(
+      { ...backendConfig, structuredOutput }, taskContent, root, validationPath,
+    );
     return {
       status: 'success',
       dryRun: true,
@@ -416,6 +419,7 @@ export async function delegateToAgent(args: DelegateAgentArgs): Promise<any> {
       agentCommand: args.agentCommand,
       agentArgs,
       agentVersion: probe.version,
+      structuredOutput,
       model: args.model,
       permissionMode,
       allowUnsafe,
